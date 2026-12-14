@@ -1140,6 +1140,219 @@ $("onBoard").onclick=ev=>{
 };
 starters.online=onInit;
 </script>
+
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"edd0c47c6a254954a191049eb4eb9b16","r":1,"spa":2}' crossorigin="anonymous"></script>
+/* CoinPlay qo’shimchalari: 1) yurish soati  2) ovozli chat  3) oxirgi yurish (qayerdan → qayerga)
+   Joylash: index.html ichida oxirgi </script> dan keyin, </body> dan oldin:
+   <script src="coinplay-extras.js"></script>   yoki shu fayl ichidagini <script>...</script> ichiga qo’ying. */
+(function(){
+const css=document.createElement("style");
+css.textContent=`
+.lm-from{box-shadow:inset 0 0 0 100px rgba(255,201,40,.42)}
+.lm-to{box-shadow:inset 0 0 0 100px rgba(61,220,151,.5)}
+.tmr{display:flex;gap:8px;width:100%}
+.tmr button{flex:1;padding:10px 4px;border:0;border-radius:10px;background:var(--card);color:var(--muted);font-weight:700;font-size:13px}
+.tmr button.on{background:var(--gold);color:#3a2600}
+#clkBar{display:flex;gap:10px;width:min(94vw,400px)}
+#clkBar div{flex:1;padding:8px 10px;border-radius:12px;background:var(--card);color:var(--muted);font-weight:800;font-size:13px;text-align:center}
+#clkBar div b{display:block;font-size:22px;color:var(--text);font-variant-numeric:tabular-nums}
+#clkBar div.act{outline:3px solid var(--gold)}
+#clkBar div.low b{color:#ff4d6d}
+`;
+document.head.appendChild(css);
+
+/* ================= 3) OXIRGI YURISH ================= */
+const LM={};
+function nm(n,i){const w=Math.round(Math.sqrt(n)),r=(i/w)|0,k=i%w;return w===8?"abcdefgh"[k]+(8-r):(r+1)+"-qator, "+(k+1)+"-ustun"}
+function lmInit(id){
+  const bd=$(id);if(!bd)return;
+  const t=document.createElement("div");t.className="note";t.style.minHeight="18px";
+  bd.insertAdjacentElement("afterend",t);
+  LM[id]={prev:null,marks:[],txt:t,key:""};
+  new MutationObserver(()=>lmScan(id)).observe(bd,{childList:true});
+}
+function lmScan(id){
+  const bd=$(id),st=LM[id],cells=[...bd.children],n=cells.length;if(!n)return;
+  const sig=cells.map(c=>c.innerHTML.trim());
+  const key=n+":"+(id==="onBoard"&&RM?RM.code:"");
+  if(st.key!==key){st.key=key;st.prev=null;st.marks=[]}
+  if(st.prev&&st.prev.length===n){
+    const ch=[];for(let i=0;i<n;i++)if(sig[i]!==st.prev[i])ch.push(i);
+    if(ch.length>6)st.marks=[];
+    else if(ch.length)st.marks=ch.map(i=>({i,t:sig[i]?"to":"from"}));
+  }
+  st.prev=sig;
+  cells.forEach((c,i)=>{c.classList.remove("lm-from","lm-to");const m=st.marks.find(x=>x.i===i);if(m)c.classList.add("lm-"+m.t)});
+  const to=st.marks.filter(m=>m.t==="to").pop();let tx="";
+  if(to){
+    const w=Math.round(Math.sqrt(n)),d=i=>Math.max(Math.abs((i/w|0)-(to.i/w|0)),Math.abs(i%w-to.i%w));
+    let f=null;st.marks.filter(m=>m.t==="from").forEach(m=>{if(!f||d(m.i)>d(f.i))f=m});
+    tx="Oxirgi yurish: "+(f?nm(n,f.i)+" → ":"")+nm(n,to.i);
+  }
+  st.txt.textContent=tx;
+}
+["ckBoard","chBoard","onBoard"].forEach(lmInit);
+const _go=go;
+go=function(n,t){Object.keys(LM).forEach(k=>{LM[k].prev=null;LM[k].marks=[]});return _go(n,t)};
+
+/* ================= 1) YURISH SOATI (onlayn) ================= */
+// Vaqt tanlash: 3 / 5 / 10 daqiqa yoki vaqtsiz. Standart: 5 daqiqa.
+["xo","checkers","chess"].forEach(k=>{
+  const f=NEWST[k];
+  NEWST[k]=()=>{const s=f(),m=store.get("mtm",5);if(m){s.tm=m;s.k=[m*60000,m*60000]}return s};
+});
+const _oi=onInit;
+starters.online=function(){
+  _oi();
+  const sel=store.get("mtm",5);
+  $("onBox").insertAdjacentHTML("afterbegin",
+    '<div class="note">⏱ Har bir o’yinchiga vaqt:</div><div class="tmr" id="tmRow">'+
+    [3,5,10,0].map(m=>`<button data-tm="${m}" class="${sel===m?"on":""}">${m?m+" daqiqa":"Vaqtsiz"}</button>`).join("")+"</div>");
+  $("tmRow").onclick=e=>{const b=e.target.closest("[data-tm]");if(!b)return;store.set("mtm",+b.dataset.tm);
+    $("tmRow").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b))};
+};
+$("onBoard").insertAdjacentHTML("beforebegin",'<div id="clkBar" hidden></div>');
+
+function turnSeat(){
+  const s=RM.state;
+  if(RM.game==="xo")return s.t==="X"?1:2;
+  if(RM.game==="checkers")return s.t===1?1:2;
+  return fenTurn(s.fen)==="w"?1:2;
+}
+function clkTick(){
+  if(!RM)return;
+  let c=RM.clk;const now=Date.now();
+  if(!c||(!c.tm&&RM.state.tm)){const tm=RM.state.tm||0;c=RM.clk={tm:tm,rem:(RM.state.k&&tm)?RM.state.k.slice():[tm*60000,tm*60000],last:now,cur:turnSeat()}}
+  const dt=now-c.last;c.last=now;
+  if(c.tm&&RM.seats>=2&&!RM.state.o&&c.cur)c.rem[c.cur-1]=Math.max(0,c.rem[c.cur-1]-dt);
+  c.cur=turnSeat();
+}
+const fmt=ms=>{const s=Math.ceil(ms/1000);return String((s/60)|0).padStart(2,"0")+":"+String(s%60).padStart(2,"0")};
+function clkShow(){
+  const b=$("clkBar");if(!b)return;
+  const c=RM&&RM.clk;
+  if(!c||!c.tm){b.hidden=true;return}
+  b.hidden=false;
+  const me=RM.seat,op=me===1?2:1,run=RM.seats>=2&&!RM.state.o;
+  const box=(s,name)=>`<div class="${(run&&c.cur===s?"act ":"")+(c.rem[s-1]<30000?"low":"")}">${name}<b>${fmt(c.rem[s-1])}</b></div>`;
+  b.innerHTML=box(op,esc(RM.names[op-1]||"Raqib"))+box(me,"Siz");
+}
+const _od=onDraw;
+onDraw=function(){
+  clkTick();
+  if(RM&&RM.clk&&RM.clk.tm&&RM.state.k)RM.clk.rem=RM.state.k.slice();
+  if(RM&&RM.clk)RM.clk.cur=turnSeat();
+  _od();clkShow();
+};
+const _mq=mpq;
+mpq=function(p,b){
+  if(b&&p==="/api/room/set"&&RM&&RM.clk&&RM.clk.tm&&b.state){b.state.k=RM.clk.rem.slice();b.state.tm=RM.clk.tm}
+  return _mq(p,b);
+};
+setInterval(()=>{
+  if(!RM)return;
+  clkTick();clkShow();
+  const c=RM.clk;if(!c||!c.tm||RM.seats<2||RM.state.o)return;
+  const me=RM.seat,op=me===1?2:1;
+  if(c.rem[me-1]<=0&&!RM._to){RM._to=1;sendMove(Object.assign({},RM.state,{o:op}));$("onNote").textContent="Vaqtingiz tugadi!"}
+  else if(c.rem[op-1]<=0){
+    RM._oz=RM._oz||Date.now();
+    if(Date.now()-RM._oz>4000&&!RM._to2){RM._to2=1;sendMove(Object.assign({},RM.state,{o:me}));$("onNote").textContent="Raqibning vaqti tugadi"}
+  }
+},250);
+
+/* ================= 2) OVOZLI CHAT (WebRTC) ================= */
+// Aloqa to’g’ridan-to’g’ri telefonlar orasida. Ulanish ma’lumotlari ntfy.sh orqali almashiladi.
+const V={pc:null,ms:null,es:null,au:null,on:false,topic:"",id:"",nonce:"",seen:{},pend:null,peerHello:false};
+const ICE={iceServers:[
+  {urls:"stun:stun.l.google.com:19302"},
+  {urls:["turn:openrelay.metered.ca:80","turn:openrelay.metered.ca:443?transport=tcp"],username:"openrelayproject",credential:"openrelayproject"}
+]};
+const vSay=t=>{const e=$("vcSt");if(e)e.textContent=t};
+const vSend=async o=>{try{await fetch("https://ntfy.sh/"+V.topic,{method:"POST",body:JSON.stringify(o)})}catch(e){}};
+const slim=s=>s.split("\r\n").filter(l=>!(l.startsWith("a=candidate")&&/ tcp /i.test(l))).join("\r\n");
+function gathered(pc){
+  return new Promise(res=>{
+    if(pc.iceGatheringState==="complete")return res();
+    const f=()=>{if(pc.iceGatheringState==="complete"){pc.removeEventListener("icegatheringstatechange",f);res()}};
+    pc.addEventListener("icegatheringstatechange",f);setTimeout(res,4000);
+  });
+}
+function vPC(){
+  if(V.pc){try{V.pc.close()}catch(e){}}
+  const pc=new RTCPeerConnection(ICE);V.pc=pc;
+  V.ms.getTracks().forEach(t=>pc.addTrack(t,V.ms));
+  pc.ontrack=e=>{
+    if(!V.au){V.au=document.createElement("audio");V.au.autoplay=true;V.au.setAttribute("playsinline","");document.body.appendChild(V.au)}
+    V.au.srcObject=e.streams[0];V.au.play().catch(()=>{});
+  };
+  pc.onconnectionstatechange=()=>{
+    const s=pc.connectionState;
+    if(s==="connected")vSay("🟢 Ovozli aloqa ulandi");
+    else if(s==="failed")vSay("Ulanib bo’lmadi (tarmoq to’sqinlik qilmoqda). Ovozli chatni o’chirib, qayta yoqing.");
+    else if(s==="disconnected")vSay("Aloqa uzildi...");
+  };
+  return pc;
+}
+async function vOffer(){
+  const pc=vPC();V.nonce=Math.random().toString(36).slice(2);
+  await pc.setLocalDescription(await pc.createOffer());
+  await gathered(pc);
+  vSend({k:"offer",n:V.nonce,s:RM.seat,sdp:slim(pc.localDescription.sdp)});
+}
+async function vAnswer(m){
+  const pc=vPC();
+  await pc.setRemoteDescription({type:"offer",sdp:m.sdp});
+  await pc.setLocalDescription(await pc.createAnswer());
+  await gathered(pc);
+  vSend({k:"answer",n:m.n,s:RM.seat,sdp:slim(pc.localDescription.sdp)});
+}
+function vGot(m){
+  if(!RM||!V.on||m.s===RM.seat)return;
+  if(m.k==="hello"){
+    if(V.seen[m.id])return;V.seen[m.id]=1;V.peerHello=true;
+    if(RM.seat===1&&V.ms)vOffer();
+  }else if(m.k==="offer"&&RM.seat===2){
+    if(V.ms)vAnswer(m);else V.pend=m;
+  }else if(m.k==="answer"&&RM.seat===1&&m.n===V.nonce&&V.pc&&V.pc.signalingState==="have-local-offer"){
+    V.pc.setRemoteDescription({type:"answer",sdp:m.sdp}).catch(()=>{});
+  }
+}
+function vStop(){
+  V.on=false;V.peerHello=false;V.pend=null;V.seen={};
+  if(V.es){V.es.close();V.es=null}
+  if(V.pc){try{V.pc.close()}catch(e){}V.pc=null}
+  if(V.ms){V.ms.getTracks().forEach(t=>t.stop());V.ms=null}
+  if(V.au){V.au.srcObject=null;V.au.remove();V.au=null}
+  const b=$("vcBtn");if(b)b.textContent="🎙 Ovozli chat";
+  const m=$("vcMute");if(m)m.hidden=true;
+  vSay("");
+}
+async function vStart(){
+  if(!RM)return;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){vSay("Bu qurilmada mikrofon ishlamaydi");return}
+  try{V.ms=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}
+  catch(e){vSay("Mikrofonga ruxsat berilmadi. Telegram sozlamalarida mikrofonga ruxsat bering.");return}
+  V.on=true;V.id=Math.random().toString(36).slice(2);
+  V.topic="cplay7q-"+RM.code.toLowerCase()+"-"+RM.game;
+  V.es=new EventSource("https://ntfy.sh/"+V.topic+"/sse?since=2m");
+  V.es.onmessage=ev=>{try{const d=JSON.parse(ev.data);if(d.event==="message")vGot(JSON.parse(d.message))}catch(e){}};
+  $("vcBtn").textContent="⏹ Ovozli chatni o’chirish";$("vcMute").hidden=false;$("vcMute").textContent="🔇 Ovozni o’chirish";
+  vSay("Ulanmoqda... Raqib ham «Ovozli chat»ni bosishi kerak.");
+  await vSend({k:"hello",s:RM.seat,id:V.id});
+  if(V.pend){const p=V.pend;V.pend=null;vAnswer(p)}
+  else if(RM.seat===1&&V.peerHello)vOffer();
+}
+$("onCopy").insertAdjacentHTML("afterend",
+  '<button class="skbtn" id="vcBtn">🎙 Ovozli chat</button><button class="skbtn" id="vcMute" hidden>🔇 Ovozni o’chirish</button><div class="note" id="vcSt"></div>');
+$("vcBtn").onclick=()=>{if(V.on)vStop();else vStart()};
+$("vcMute").onclick=()=>{
+  if(!V.ms)return;const t=V.ms.getAudioTracks()[0];if(!t)return;
+  t.enabled=!t.enabled;$("vcMute").textContent=t.enabled?"🔇 Ovozni o’chirish":"🎙 Ovozni yoqish";
+};
+const _ml=mpLeave;
+mpLeave=function(){vStop();_ml()};
+})();
+ 
 </body>
 </html>
