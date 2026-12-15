@@ -84,6 +84,83 @@ app.post("/api/claim", (req, res) => {
   db.claimed[k] = 1; save(); res.json({ prize });
 });
 
+// ================= DO’ST BILAN O’YNASH (onlayn xonalar) =================
+// Xonalar xotirada turadi (server qayta ishga tushsa o’chadi — bu normal, o’yinlar qisqa).
+const rooms = {};
+const GAMES = ["xo", "checkers", "chess"];
+const CH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const cleanName = n => String(n || "O’yinchi").slice(0, 20);
+function newCode() {
+  for (let k = 0; k < 200; k++) {
+    let c = ""; for (let i = 0; i < 4; i++) c += CH[crypto.randomInt(CH.length)];
+    if (!rooms[c]) return c;
+  }
+  return null;
+}
+function mkRoom(game, name, state, pub) {
+  const code = newCode(); if (!code) return null;
+  const t1 = crypto.randomBytes(8).toString("hex");
+  rooms[code] = { game, state, ver: 1, tk: [t1, ""], names: [cleanName(name), ""], pub: !!pub, at: Date.now() };
+  return { code, token: t1, ver: 1 };
+}
+function seatOf(room, token) { return room.tk[0] === token ? 1 : room.tk[1] && room.tk[1] === token ? 2 : 0; }
+setInterval(() => {
+  const now = Date.now();
+  for (const c in rooms) if (now - rooms[c].at > 3 * 3600e3) delete rooms[c];
+}, 10 * 60e3);
+
+app.post("/api/room/new", (req, res) => {
+  const { game, name, state } = req.body || {};
+  if (!GAMES.includes(game) || !state) return res.status(400).json({ err: "Noto’g’ri so’rov" });
+  const r = mkRoom(game, name, state, false);
+  if (!r) return res.status(503).json({ err: "Hozir xona ochib bo’lmadi" });
+  res.json(r);
+});
+app.post("/api/room/join", (req, res) => {
+  const { code, name } = req.body || {};
+  const room = rooms[String(code || "").toUpperCase()];
+  if (!room) return res.status(404).json({ err: "Xona topilmadi" });
+  if (room.tk[1]) return res.status(400).json({ err: "Xona to’lgan" });
+  room.tk[1] = crypto.randomBytes(8).toString("hex");
+  room.names[1] = cleanName(name);
+  room.pub = false; room.at = Date.now();
+  res.json({ code: String(code).toUpperCase(), token: room.tk[1], game: room.game, ver: room.ver, state: room.state, names: room.names });
+});
+app.post("/api/room/random", (req, res) => {
+  const { game, name, state } = req.body || {};
+  if (!GAMES.includes(game) || !state) return res.status(400).json({ err: "Noto’g’ri so’rov" });
+  // kutib turgan ochiq xonani qidiramiz (oxirgi 2 daqiqa ichida faol bo’lgan)
+  for (const c in rooms) {
+    const r = rooms[c];
+    if (r.pub && r.game === game && !r.tk[1] && Date.now() - r.at < 120e3) {
+      r.tk[1] = crypto.randomBytes(8).toString("hex");
+      r.names[1] = cleanName(name); r.pub = false; r.at = Date.now();
+      return res.json({ code: c, token: r.tk[1], seat: 2, game: r.game, ver: r.ver, state: r.state, names: r.names });
+    }
+  }
+  const m = mkRoom(game, name, state, true);
+  if (!m) return res.status(503).json({ err: "Hozir xona ochib bo’lmadi" });
+  res.json({ code: m.code, token: m.token, seat: 1, game, ver: m.ver, state, names: rooms[m.code].names });
+});
+app.get("/api/room/get", (req, res) => {
+  const code = String(req.query.code || "").toUpperCase(), room = rooms[code];
+  if (!room) return res.status(404).json({ err: "Xona topilmadi" });
+  if (!seatOf(room, String(req.query.token || ""))) return res.status(403).json({ err: "Ruxsat yo’q" });
+  room.at = Date.now();
+  res.json({ seats: room.tk[1] ? 2 : 1, names: room.names, ver: room.ver, state: room.state });
+});
+app.post("/api/room/set", (req, res) => {
+  const { code, token, ver, state } = req.body || {};
+  const room = rooms[String(code || "").toUpperCase()];
+  if (!room) return res.status(404).json({ err: "Xona topilmadi" });
+  if (!seatOf(room, String(token || ""))) return res.status(403).json({ err: "Ruxsat yo’q" });
+  if (!state || typeof state !== "object") return res.status(400).json({ err: "Noto’g’ri holat" });
+  if (ver !== room.ver) return res.status(409).json({ err: "Holat eskirgan, qayta urinib ko’ring" });
+  if (room.state && room.state.o) return res.status(409).json({ err: "O’yin tugagan" });
+  room.state = state; room.ver++; room.at = Date.now();
+  res.json({ ver: room.ver });
+});
+
 app.get("/", (req, res) => res.sendFile(path.join(__dirname, "index.html")));
 app.get("/health", (req, res) => res.send("ok"));
 app.get("/reward", (req, res) => { console.log("Reward so’rovi:", req.query); res.status(200).send("ok"); });
