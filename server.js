@@ -161,6 +161,10 @@ app.post("/api/room/set", (req, res) => {
   res.json({ ver: room.ver });
 });
 
+let BOT_USER = "";
+async function loadBot() { try { const r = await api("getMe"); if (r.ok) BOT_USER = r.result.username || ""; } catch (e) {} }
+app.get("/api/botinfo", async (req, res) => { if (!BOT_USER && TOKEN) await loadBot(); res.json({ user: BOT_USER }); });
+
 app.get("/", (req, res) => res.sendFile(path.join(__dirname, "index.html")));
 app.get("/health", (req, res) => res.send("ok"));
 app.get("/reward", (req, res) => { console.log("Reward so’rovi:", req.query); res.status(200).send("ok"); });
@@ -181,6 +185,17 @@ async function poll() {
       for (const u of r.result || []) {
         offset = u.update_id + 1;
         const m = u.message;
+        const inv = m && m.text && /^\/start(@\w+)?\s+room_([A-Za-z0-9]{4})\s*$/.exec(m.text);
+        if (inv) {
+          const code = inv[2].toUpperCase();
+          const url = APP_URL + (APP_URL.includes("?") ? "&" : "?") + "room=" + code;
+          await api("sendMessage", {
+            chat_id: m.chat.id,
+            text: "🎮 Do’stingiz sizni CoinPlay’da o’ynashga taklif qildi!\nXona kodi: " + code + "\n\nPastdagi tugmani bosing — xonaga o’zi qo’shiladi 👇",
+            reply_markup: { inline_keyboard: [[{ text: "🎮 Xonaga qo’shilish", web_app: { url } }]] }
+          });
+          continue;
+        }
         if (m && m.text && m.text.startsWith("/start")) {
           await api("sendMessage", {
             chat_id: m.chat.id,
@@ -194,6 +209,7 @@ async function poll() {
 }
 if (TOKEN && APP_URL) {
   // Xabar yozish maydoni yonida "O’ynash" tugmasi chiqadi
+  loadBot();
   api("setChatMenuButton", { menu_button: { type: "web_app", text: "🎮 O’ynash", web_app: { url: APP_URL } } }).catch(() => {});
   console.log("Bot yoqildi, /start kutilmoqda");
   poll();
