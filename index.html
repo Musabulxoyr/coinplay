@@ -1412,10 +1412,10 @@ setInterval(function(){
 },1000);
 
 /* ---------- Ulashish + havola orqali qo’shilish ---------- */
-var vxBot="";
+var vxBot="",vxApp="";
 async function vxBotName(){
   if(vxBot)return vxBot;
-  try{var r=await fetch("/api/botinfo");var j=await r.json();vxBot=j.user||""}catch(e){}
+  try{var r=await fetch("/api/botinfo");var j=await r.json();vxBot=j.user||"";vxApp=j.app||""}catch(e){}
   return vxBot;
 }
 var vxShareB=$("onCopy");
@@ -1423,7 +1423,7 @@ vxShareB.textContent="📤 Do’stga ulashish";
 vxShareB.onclick=async function(){
   if(!RM)return;
   var code=RM.code,bot=await vxBotName();
-  var link=bot?("https://t.me/"+bot+"?start=room_"+code):"";
+  var link=bot?("https://t.me/"+bot+(vxApp?("/"+vxApp):"")+"?startapp=room_"+code):"";
   var txt="🎮 CoinPlay: birga "+MPT[RM.game]+" o’ynaymiz! Xona kodi: "+code;
   try{
     if(link){

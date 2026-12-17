@@ -163,7 +163,7 @@ app.post("/api/room/set", (req, res) => {
 
 let BOT_USER = "";
 async function loadBot() { try { const r = await api("getMe"); if (r.ok) BOT_USER = r.result.username || ""; } catch (e) {} }
-app.get("/api/botinfo", async (req, res) => { if (!BOT_USER && TOKEN) await loadBot(); res.json({ user: BOT_USER }); });
+app.get("/api/botinfo", async (req, res) => { if (!BOT_USER && TOKEN) await loadBot(); res.json({ user: BOT_USER, app: process.env.APP_SHORT || "" }); });
 
 app.get("/", (req, res) => res.sendFile(path.join(__dirname, "index.html")));
 app.get("/health", (req, res) => res.send("ok"));
